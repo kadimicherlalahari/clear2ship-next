@@ -18,7 +18,7 @@ export function expectedArrival(s: Row): string | null {
 const SHIPMENT_COLS = `s.id, s.seller_name, s.seller_email, s.origin_city, s.destination_city, s.destination_country, s.destination_type,
   s.status, s.pending_action, s.responsible_role, s.updated_at, s.submitted_at, s.ready_date, s.pallets, s.cartons, s.gross_weight_kg,
   s.declared_value, s.selected_carrier, s.collection_date, s.collection_window, s.carrier_status, s.carrier_ref, s.carrier_pickup_date,
-  s.carrier_pickup_time, s.carrier_note, s.appointment_status, s.appointment_date, s.appointment_time, s.appointment_ref, s.appointment_note,
+  s.carrier_pickup_time, s.carrier_note, s.carrier_confirmed_at, s.appointment_status, s.appointment_date, s.appointment_time, s.appointment_ref, s.appointment_note,
   s.appointment_confirmed_at, s.warehouse_result, s.warehouse_note, s.goods_received_at, s.declaration_ref, s.declaration_date,
   s.customs_status, s.customs_reason, s.customs_next_steps, s.customs_responsible, s.customs_reply_at, s.appointment_booked,
   (SELECT string_agg(i.sku || ' × ' || i.quantity, ', ' ORDER BY i.position) FROM items i WHERE i.shipment_id = s.id) AS goods,

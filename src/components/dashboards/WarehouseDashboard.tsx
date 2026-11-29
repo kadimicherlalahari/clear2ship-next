@@ -5,15 +5,61 @@ import { WarehouseScene } from "../illustrations/scenes";
 import { RoleHero } from "../RoleHero";
 import { postJson } from "../ui";
 import {
-  dayName, dmy, Empty, inputCls, kg, RowMessage, ShipmentLink, Stage, Tabs, todayIso, useRowAction, type Row,
+  dayName, dmy, Empty, inputCls, kg, RoleChain, RowMessage, ShipmentLink, Stage, Tabs, TodoItem, TodoList, todayIso, useRowAction, WaitingOn, WeekPlan,
+  type Row, type Urgency,
 } from "./common";
 import { Button } from "../ui";
 
 type Data = { scheduled: Row[]; pending: Row[]; history: Row[] };
 
-/** Goods arriving at a booked slot: the warehouse accepts them or rejects them with a note. */
-function Delivery({ s, run, busy, msg }: { s: Row; run: ReturnType<typeof useRowAction>["run"]; busy: string | null; msg: ReturnType<typeof useRowAction>["msg"] }) {
+type Act = ReturnType<typeof useRowAction>;
+
+/** Accept the goods, or reject them with a note saying what's wrong. */
+function GoodsCheck({ s, r }: { s: Row; r: Act }) {
   const [note, setNote] = useState("");
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-50 p-2">
+      <Button disabled={r.busy === s.id} onClick={() => r.run(s.id, () => postJson(`/api/shipments/${s.id}/warehouse`, { result: "accepted", note }), "Goods accepted. The seller has been told and it moves to customs.")}>
+        <Check className="mr-1 inline h-4 w-4" aria-hidden />Goods OK, accept
+      </Button>
+      <input className={`${inputCls} min-w-[12rem] flex-1`} placeholder="What's wrong (needed to reject), e.g. 5 cartons missing" value={note} onChange={(e) => setNote(e.target.value)} aria-label={`Note for ${s.id}`} />
+      <Button variant="danger" disabled={r.busy === s.id || !note.trim()} onClick={() => r.run(s.id, () => postJson(`/api/shipments/${s.id}/warehouse`, { result: "mismatch", note }), "Goods rejected. The seller has been told.")}>Reject</Button>
+      <RowMessage id={s.id} msg={r.msg} />
+    </div>
+  );
+}
+
+/** Answer a slot request: accept the time, propose another, or decline. */
+function SlotForm({ s, r }: { s: Row; r: Act }) {
+  const [date, setDate] = useState(s.expected_arrival ? dmy(s.expected_arrival) : "");
+  const [time, setTime] = useState("10:00");
+  const [ref, setRef] = useState("");
+  const [note, setNote] = useState("");
+  const post = (act: string, done: string) =>
+    r.run(s.id, () => postJson(`/api/shipments/${s.id}/actions`, { action: "appointment-response", act, date, time, ref, note }), done);
+  if (s.appointment_status === "proposed") {
+    return <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">You proposed <b>{dmy(s.appointment_date)} at {s.appointment_time}</b> (ref {s.appointment_ref}). Waiting for the seller to accept.</p>;
+  }
+  return (
+    <div className="rounded-xl bg-slate-50 p-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <input className={`${inputCls} w-28`} value={date} onChange={(e) => setDate(e.target.value)} placeholder="DD-MM-YYYY" aria-label="Slot date" />
+        <input className={`${inputCls} w-20`} value={time} onChange={(e) => setTime(e.target.value)} placeholder="Time" aria-label="Slot time" />
+        <input className={`${inputCls} w-28`} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Slot ref" aria-label="Slot reference" />
+        <input className={`${inputCls} min-w-[10rem] flex-1`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note / reason (optional)" aria-label="Note" />
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        <Button disabled={r.busy === s.id} onClick={() => post("confirm", "Slot confirmed. The seller has been told.")}>Accept this slot</Button>
+        <Button variant="secondary" disabled={r.busy === s.id} onClick={() => post("propose", "New time proposed to the seller.")}>Propose this time instead</Button>
+        <Button variant="danger" disabled={r.busy === s.id} onClick={() => post("decline", "Declined. The seller has been told.")}>Decline</Button>
+      </div>
+      <RowMessage id={s.id} msg={r.msg} />
+    </div>
+  );
+}
+
+/** A booked delivery in the browse list. */
+function Delivery({ s }: { s: Row }) {
   const received = !!s.warehouse_result;
   return (
     <li className="flex flex-wrap items-start gap-4 px-4 py-3">
@@ -29,34 +75,19 @@ function Delivery({ s, run, busy, msg }: { s: Row; run: ReturnType<typeof useRow
         <p><b>{s.pallets}</b> pallets · <b>{s.cartons}</b> cartons · {kg(s.gross_weight_kg)}</p>
         <p className="text-xs text-slate-500">{s.goods}</p>
       </div>
-      <div className="w-full sm:w-72">
+      <div className="w-full sm:w-80">
         {received ? (
           <p className={`text-sm font-medium ${s.warehouse_result === "accepted" ? "text-green-700" : "text-red-700"}`}>
             {s.warehouse_result === "accepted" ? <><Check className="mr-1 inline h-4 w-4" aria-hidden />Received and accepted</> : <><X className="mr-1 inline h-4 w-4" aria-hidden />Rejected: {s.warehouse_note}</>}
           </p>
-        ) : (
-          <div className="space-y-1.5">
-            <input className={`${inputCls} w-full`} placeholder="Note (needed to reject), e.g. 5 cartons missing" value={note} onChange={(e) => setNote(e.target.value)} aria-label={`Note for ${s.id}`} />
-            <div className="flex gap-1.5">
-              <Button disabled={busy === s.id} onClick={() => run(s.id, () => postJson(`/api/shipments/${s.id}/warehouse`, { result: "accepted", note }), "Goods accepted. The seller has been told and it moves to customs.")}>Goods OK, accept</Button>
-              <Button variant="danger" disabled={busy === s.id} onClick={() => run(s.id, () => postJson(`/api/shipments/${s.id}/warehouse`, { result: "mismatch", note }), "Goods rejected. The seller has been told.")}>Reject</Button>
-            </div>
-          </div>
-        )}
-        <RowMessage id={s.id} msg={msg} />
+        ) : <p className="text-sm text-slate-500">Not received yet{todayIso() >= String(s.appointment_date ?? "9") ? <> · <a href="#todo" className="font-semibold text-slate-900 underline decoration-sky-500 decoration-2 underline-offset-4">check it in your to-do</a></> : ""}</p>}
       </div>
     </li>
   );
 }
 
-/** A slot request: accept the time, propose another, or decline. */
-function Request({ s, run, busy, msg }: { s: Row; run: ReturnType<typeof useRowAction>["run"]; busy: string | null; msg: ReturnType<typeof useRowAction>["msg"] }) {
-  const [date, setDate] = useState(s.expected_arrival ? dmy(s.expected_arrival) : "");
-  const [time, setTime] = useState("10:00");
-  const [ref, setRef] = useState("");
-  const [note, setNote] = useState("");
-  const post = (act: string, done: string) =>
-    run(s.id, () => postJson(`/api/shipments/${s.id}/actions`, { action: "appointment-response", act, date, time, ref, note }), done);
+/** A slot request in the browse list. */
+function Request({ s, r }: { s: Row; r: Act }) {
   return (
     <li className="px-4 py-3">
       <div className="flex flex-wrap items-start gap-4">
@@ -70,20 +101,7 @@ function Request({ s, run, busy, msg }: { s: Row; run: ReturnType<typeof useRowA
           <p className="text-xs text-slate-500">{s.goods}</p>
         </div>
       </div>
-      {s.appointment_status === "proposed" ? (
-        <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">You proposed <b>{dmy(s.appointment_date)} at {s.appointment_time}</b> (ref {s.appointment_ref}). Waiting for the seller to accept.</p>
-      ) : (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-slate-50 p-2">
-          <input className={`${inputCls} w-28`} value={date} onChange={(e) => setDate(e.target.value)} placeholder="DD-MM-YYYY" aria-label="Slot date" />
-          <input className={`${inputCls} w-20`} value={time} onChange={(e) => setTime(e.target.value)} placeholder="Time" aria-label="Slot time" />
-          <input className={`${inputCls} w-28`} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Slot ref" aria-label="Slot reference" />
-          <input className={`${inputCls} min-w-[10rem] flex-1`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note / reason (optional)" aria-label="Note" />
-          <Button disabled={busy === s.id} onClick={() => post("confirm", "Slot confirmed. The seller has been told.")}>Accept</Button>
-          <Button variant="secondary" disabled={busy === s.id} onClick={() => post("propose", "New time proposed to the seller.")}>Propose this time</Button>
-          <Button variant="danger" disabled={busy === s.id} onClick={() => post("decline", "Declined. The seller has been told.")}>Decline</Button>
-        </div>
-      )}
-      <RowMessage id={s.id} msg={msg} />
+      <div className="mt-2"><SlotForm s={s} r={r} /></div>
     </li>
   );
 }
@@ -108,7 +126,7 @@ function slotText(s: Row) {
 }
 
 export function WarehouseDashboard({ data: all }: { data: Data }) {
-  const { busy, msg, run } = useRowAction();
+  const r = useRowAction();
   const [filter, setFilter] = useState("all");
   // Narrow everything below the banner to one seller.
   const [seller, setSeller] = useState("");
@@ -128,7 +146,16 @@ export function WarehouseDashboard({ data: all }: { data: Data }) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(s);
   }
-  const week = Array.from({ length: 7 }, (_, i) => new Date(Date.now() + i * 864e5).toISOString().slice(0, 10));
+  // To-do: goods due today or overdue, then slot requests (sooner arrival = more urgent).
+  const soon = new Date(Date.parse(`${today}T12:00:00Z`) + 2 * 864e5).toISOString().slice(0, 10);
+  const rank: Record<Urgency, number> = { late: 0, today: 1, soon: 2, normal: 3 };
+  const todo: { kind: "goods" | "slot"; s: Row; urgency: Urgency }[] = [
+    ...notReceived.filter((s) => day(s) && day(s) <= today).map((s) => ({ kind: "goods" as const, s, urgency: (day(s) < today ? "late" : "today") as Urgency })),
+    ...data.pending.filter((s) => s.appointment_status === "requested").map((s) => {
+      const eta = s.expected_arrival ?? "";
+      return { kind: "slot" as const, s, urgency: (eta && eta < today ? "late" : eta && eta <= soon ? "soon" : "normal") as Urgency };
+    }),
+  ].sort((a, b) => rank[a.urgency] - rank[b.urgency]);
   const filtered = data.history.filter(HISTORY_FILTERS.find((f) => f.id === filter)!.test);
 
   return (
@@ -141,14 +168,16 @@ export function WarehouseDashboard({ data: all }: { data: Data }) {
         noteAt="bottom-left"
         scene={<WarehouseScene className="h-auto w-full" />}
         stats={[
+          { label: "On your to-do", value: todo.length, tone: "orange", href: "#todo" },
           { label: "Arriving today", value: notReceived.filter((s) => day(s) === today).length },
           { label: "Next 7 days", value: data.scheduled.filter((s) => day(s) >= today && day(s) <= weekEnd).length },
-          { label: "Slot requests to answer", value: data.pending.filter((s) => s.appointment_status === "requested").length, tone: "orange" },
           { label: "Waiting for seller", value: data.pending.filter((s) => s.appointment_status === "proposed").length },
           { label: "Goods rejected, open", value: data.history.filter((s) => s.warehouse_result === "mismatch" && s.status === "Mismatch").length, tone: "red" },
         ]}
       />
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+      <RoleChain role="warehouse" />
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="wh-seller" className="text-sm font-semibold text-slate-900">Seller</label>
         <select id="wh-seller" value={seller} onChange={(e) => setSeller(e.target.value)}
@@ -158,21 +187,37 @@ export function WarehouseDashboard({ data: all }: { data: Data }) {
         </select>
         {seller && <button type="button" onClick={() => setSeller("")} className="text-sm font-semibold text-slate-900 decoration-sky-500 decoration-2 underline-offset-4 hover:underline">Show all</button>}
       </div>
-
-      <div className="grid grid-cols-7 gap-1.5" aria-label="Deliveries in the next 7 days">
-        {week.map((d) => {
-          const list = data.scheduled.filter((s) => day(s) === d);
-          const pallets = list.reduce((t, s) => t + Number(s.pallets ?? 0), 0);
-          return (
-            <div key={d} className={`rounded-lg border px-2 py-1.5 text-center ${d === today ? "border-sky-400 bg-sky-50" : "border-slate-200 bg-white"}`}>
-              <p className="text-[11px] text-slate-500">{dayName(d)}</p>
-              <p className="text-sm font-semibold">{list.length} <span className="text-xs font-normal text-slate-500">deliv.</span></p>
-              <p className="text-[11px] text-slate-500">{pallets} pallets</p>
-            </div>
-          );
-        })}
       </div>
 
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <TodoList count={todo.length} sub="Goods to check in and slot requests to answer, most urgent first." empty="No goods to check and no slot requests to answer.">
+          {todo.map((t) => t.kind === "goods" ? (
+            <TodoItem key={`g-${t.s.id}`} s={t.s} urgency={t.urgency}
+              title={t.urgency === "late" ? `Goods were due ${dayName(day(t.s))}: check them in` : `Check the goods arriving at ${t.s.appointment_time ?? "today"}`}
+              facts={<>{t.s.pallets} pallets · {t.s.cartons} cartons · {kg(t.s.gross_weight_kg)} · {t.s.selected_carrier}</>}
+              why={<span className="text-slate-500">Expected: {t.s.goods}</span>}>
+              <GoodsCheck s={t.s} r={r} />
+            </TodoItem>
+          ) : (
+            <TodoItem key={`r-${t.s.id}`} s={t.s} urgency={t.urgency} waited={t.s.requested_at} waitedLabel="since asked"
+              title="Answer the delivery slot request"
+              facts={<>{t.s.pallets} pallets · {kg(t.s.gross_weight_kg)} · from {t.s.origin_city}</>}
+              why={<>Arrives around <b>{dayName(t.s.expected_arrival)}</b>: {t.s.selected_carrier} collects {dmy(t.s.carrier_pickup_date)}.</>}>
+              <SlotForm s={t.s} r={r} />
+            </TodoItem>
+          ))}
+        </TodoList>
+        <div className="space-y-5">
+          <WeekPlan title="Dock plan" rows={data.scheduled} dateOf={day} unit="deliveries" today={today} />
+          <WaitingOn groups={[
+            { who: "Seller", what: "to accept your proposed time", items: data.pending.filter((s) => s.appointment_status === "proposed").map((s) => ({ s, text: `${dmy(s.appointment_date)} ${s.appointment_time}`, since: s.requested_at })) },
+            { who: "Seller", what: "to sort out rejected goods", items: data.history.filter((s) => s.status === "Mismatch").map((s) => ({ s, text: s.warehouse_note ?? "Goods rejected", since: s.goods_received_at })) },
+            { who: "Carrier", what: "bringing goods to you", items: data.scheduled.filter((s) => !s.warehouse_result && day(s) > today).map((s) => ({ s, text: `due ${dayName(day(s))} ${s.appointment_time ?? ""}` })) },
+          ]} />
+        </div>
+      </div>
+
+      <h2 className="pt-2 text-xl font-extrabold tracking-tight [font-stretch:115%]">Everything at the dock</h2>
       <Tabs tabs={[
         {
           id: "scheduled", label: "Scheduled deliveries", count: data.scheduled.length,
@@ -182,7 +227,7 @@ export function WarehouseDashboard({ data: all }: { data: Data }) {
                 <section key={label}>
                   <h3 className={`mb-1.5 text-xs font-semibold uppercase tracking-wide ${label.startsWith("Overdue") ? "text-red-700" : "text-slate-500"}`}>{label}</h3>
                   <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-                    {rows.map((s) => <Delivery key={s.id} s={s} run={run} busy={busy} msg={msg} />)}
+                    {rows.map((s) => <Delivery key={s.id} s={s} />)}
                   </ul>
                 </section>
               ))}
@@ -193,7 +238,7 @@ export function WarehouseDashboard({ data: all }: { data: Data }) {
           id: "pending", label: "Slot requests", count: data.pending.length,
           content: data.pending.length ? (
             <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-              {data.pending.map((s) => <Request key={s.id} s={s} run={run} busy={busy} msg={msg} />)}
+              {data.pending.map((s) => <Request key={s.id} s={s} r={r} />)}
             </ul>
           ) : <Empty text="No slot requests waiting. New requests arrive here once a carrier confirms a collection." />,
         },

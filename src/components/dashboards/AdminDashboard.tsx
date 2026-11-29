@@ -544,23 +544,23 @@ export function AdminDashboard({ data }: { data: AdminData }) {
 
       <PipelineMap counts={counts} />
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Owners owners={data.owners} />
         <Problems issues={data.issues} />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Activity activity={data.activity} />
         <Customs customs={data.customs} awaiting={counts.get("Declaration submitted") ?? 0} />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Carriers carriers={data.carriers} />
         <Lanes lanes={data.lanes} />
         <Messages alerts={data.alerts} channels={data.channels} emails={data.emails} />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Stuck stuck={data.stuck} />
         <Recent recent={data.recent} />
       </div>
