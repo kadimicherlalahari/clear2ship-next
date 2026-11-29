@@ -148,6 +148,16 @@ export function applyExtraction(raw: RawBooking, ex: ChatExtraction): { raw: Raw
       target[field] = v.value;
     }
   }
+  // Cartons for an item follow from its units and units per carton (1,080 mugs, 12 per carton → 90 cartons),
+  // so the seller isn't asked for a number their own message already gives. Only whole results, never a guess.
+  for (const it of items) {
+    if (!blank(it.cartons)) continue;
+    const q = cleanNumber(it.quantity), per = cleanNumber(it.units_per_carton);
+    if (q > 0 && per > 0 && Number.isInteger(q / per)) {
+      it.cartons = q / per;
+      derived.push(`${it.sku ?? "That item"}: ${q} units at ${per} per carton is ${q / per} cartons.`);
+    }
+  }
   return { raw: next, rejected, derived };
 }
 

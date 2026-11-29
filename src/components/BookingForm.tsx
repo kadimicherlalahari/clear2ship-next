@@ -1,11 +1,11 @@
 "use client";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import {
   ALL_DESTINATION_CITIES, DESTINATIONS, DESTINATION_COUNTRIES, DESTINATION_TYPES, ITEM_ORIGINS, ORIGIN_CITIES, PRIORITIES,
 } from "@/lib/rules/constants";
 import { sampleBooking } from "@/lib/sampleBooking";
-import { Button, ErrorNote } from "./ui";
+import { Button, ErrorNote, LevelBadge } from "./ui";
 
 type Values = Record<string, string>;
 export type FormBooking = Values & { items: Values[] };
@@ -62,6 +62,15 @@ function Field({ label, children, hint }: { label: string; children: React.React
   );
 }
 
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="border-t border-slate-200 pt-5 first:border-0 first:pt-0">
+      <h3 className="mb-3 text-sm font-semibold text-slate-900">{title}</h3>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+    </div>
+  );
+}
+
 function Select({ value, onChange, options, placeholder = "Choose…" }: { value: string; onChange: (v: string) => void; options: readonly string[]; placeholder?: string }) {
   const known = options.includes(value) || value === "";
   return (
@@ -100,14 +109,24 @@ export function BookingForm({ initial, initialEmail = "", submitLabel, onSubmit,
     >
       <fieldset disabled={disabled || busy} className="space-y-5">
         {samples && (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-sky-300 bg-sky-50 px-3 py-2 text-sm">
-            <span className="font-medium text-slate-700">Just trying it out?</span>
-            <Button type="button" variant="secondary" onClick={() => { setV(sampleBooking("clean")); setErr(null); }}>Fill sample: passes every check</Button>
-            <Button type="button" variant="secondary" onClick={() => { setV(sampleBooking("problems")); setErr(null); }}>Fill sample: has 3 mistakes to fix</Button>
-            <span className="text-xs text-slate-500">Then press “{submitLabel}”. Nothing is really shipped.</span>
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
+            <p className="text-sm font-semibold text-slate-900">Just trying it out? Start from a sample</p>
+            <p className="text-xs text-slate-500">It fills in every field below. Then press &ldquo;{submitLabel}&rdquo; to see the checks. Nothing is really shipped.</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {([
+                ["clean", "GREEN", "A booking that passes", "Every field is right, so every check comes back green."],
+                ["problems", "RED", "A booking with 3 mistakes", "A short HS code, a value that doesn't add up and no delivery slot."],
+              ] as const).map(([kind, level, title, text]) => (
+                <button key={kind} type="button" onClick={() => { setV(sampleBooking(kind)); setErr(null); }}
+                  className="lift rounded-xl bg-white p-3 text-left ring-1 ring-slate-200 hover:ring-slate-900">
+                  <span className="flex items-center gap-2 text-sm font-semibold text-slate-900"><LevelBadge level={level} />{title}</span>
+                  <span className="mt-1 block text-xs text-slate-500">{text}</span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Section title="Who and where">
           <Field label="Seller name"><input className={input} value={v.seller_name} onChange={(e) => set("seller_name", e.target.value)} /></Field>
           <Field label="Email for alerts" hint="Problem alerts and customs updates go here."><input type="email" className={input} value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
           <Field label="Origin city (United Kingdom)"><Select value={v.origin_city} onChange={(x) => set("origin_city", x)} options={ORIGIN_CITIES} /></Field>
@@ -117,17 +136,20 @@ export function BookingForm({ initial, initialEmail = "", submitLabel, onSubmit,
           {v.destination_type === "Warehouse" && (
             <Field label="Delivery appointment booked"><Select value={v.appointment_booked} onChange={(x) => set("appointment_booked", x)} options={["Yes", "No"]} /></Field>
           )}
+        </Section>
+        <Section title="When and how much">
           <Field label="Ready to ship date" hint="DD-MM-YYYY"><input className={input} placeholder="DD-MM-YYYY" value={v.ready_date} onChange={(e) => set("ready_date", e.target.value)} /></Field>
           <Field label="Seller priority"><Select value={v.seller_priority} onChange={(x) => set("seller_priority", x)} options={PRIORITIES} /></Field>
+          <Field label="Preferred carrier (optional)"><Select value={v.preferred_carrier} onChange={(x) => set("preferred_carrier", x)} options={["Carrier A", "Carrier B", "Carrier C"]} placeholder="No preference" /></Field>
           <Field label="Pallets"><input inputMode="numeric" className={input} value={v.pallets} onChange={(e) => set("pallets", e.target.value)} /></Field>
           <Field label="Cartons (total)"><input inputMode="numeric" className={input} value={v.cartons} onChange={(e) => set("cartons", e.target.value)} /></Field>
           <Field label="Total gross weight (kg)"><input inputMode="decimal" className={input} value={v.gross_weight_kg} onChange={(e) => set("gross_weight_kg", e.target.value)} /></Field>
           <Field label="Total declared value (GBP)"><input inputMode="decimal" className={input} value={v.declared_value} onChange={(e) => set("declared_value", e.target.value)} /></Field>
-          <Field label="Preferred carrier (optional)"><Select value={v.preferred_carrier} onChange={(x) => set("preferred_carrier", x)} options={["Carrier A", "Carrier B", "Carrier C"]} placeholder="No preference" /></Field>
-        </div>
+        </Section>
 
-        <div>
-          <h3 className="mb-2 text-sm font-semibold">Items</h3>
+        <div className="border-t border-slate-200 pt-5">
+          <h3 className="text-sm font-semibold text-slate-900">What&apos;s inside</h3>
+          <p className="mb-2 text-xs text-slate-500">One row per product. The HS code is the customs code for the goods, e.g. 691200 for ceramic mugs.</p>
           <div className="overflow-x-auto">
             <table className="text-sm">
               <thead><tr>{ITEM_FIELDS.map((f) => <th key={f.key} className="px-1 pb-1 text-left text-xs font-medium text-slate-600">{f.label}</th>)}<th /></tr></thead>
@@ -149,10 +171,10 @@ export function BookingForm({ initial, initialEmail = "", submitLabel, onSubmit,
               </tbody>
             </table>
           </div>
-          <Button type="button" variant="secondary" className="mt-2" onClick={() => setV((p) => ({ ...p, items: [...p.items, emptyItem()] }) as FormBooking)}>+ Add item</Button>
+          <Button type="button" variant="secondary" className="mt-2" onClick={() => setV((p) => ({ ...p, items: [...p.items, emptyItem()] }) as FormBooking)}><Plus className="h-4 w-4" aria-hidden />Add item</Button>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
           <Button type="submit">{busy ? "Saving…" : submitLabel}</Button>
           <span className="text-xs text-slate-500">Saving runs every check again. Nothing is booked.</span>
         </div>

@@ -62,6 +62,25 @@ describe("T10 and chat rules", () => {
     expect(raw.items).toHaveLength(1);
     expect(raw.items![0].quantity).toBe(1000);
   });
+
+  it('"made in the UK" is read as United Kingdom, and cartons follow from units and units per carton', () => {
+    const { raw, rejected, derived } = applyExtraction({ items: [] }, ex({}, [{
+      sku: "MUG-01", quantity: "1,080", units_per_carton: "12", country_of_origin: "UK",
+    }]));
+    expect(rejected).toEqual([]);
+    expect(raw.items![0].country_of_origin).toBe("United Kingdom");
+    expect(raw.items![0].cartons).toBe(90);
+    expect(derived.join(" ")).toContain("90 cartons");
+  });
+
+  it("other everyday country names are accepted; an uneven carton split is still asked", () => {
+    for (const name of ["U.K.", "Britain", "England", "great  britain"]) {
+      expect(applyExtraction({ items: [] }, ex({}, [{ country_of_origin: name }])).raw.items![0].country_of_origin).toBe("United Kingdom");
+    }
+    expect(applyExtraction({ items: [] }, ex({ destination_country: "Holland" })).raw.destination_country).toBe("Netherlands");
+    const { raw } = applyExtraction({ items: [] }, ex({}, [{ sku: "X", quantity: "100", units_per_carton: "12" }]));
+    expect(raw.items![0].cartons).toBeUndefined();
+  });
 });
 
 describe("short answers to the app's question", () => {

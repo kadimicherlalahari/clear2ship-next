@@ -36,9 +36,21 @@ export function parseDate(v: unknown): string | null {
 
 export const toDisplayDate = (iso: string) => iso.split("-").reverse().join("-");
 
+/** Everyday names for the countries in the fixed lists ("UK", "Britain", "Holland"…), read as the listed name. */
+const COUNTRY_ALIASES: Record<string, string> = {
+  "uk": "United Kingdom", "u.k.": "United Kingdom", "u.k": "United Kingdom", "gb": "United Kingdom", "great britain": "United Kingdom",
+  "britain": "United Kingdom", "england": "United Kingdom", "scotland": "United Kingdom", "wales": "United Kingdom",
+  "northern ireland": "United Kingdom", "the uk": "United Kingdom", "the united kingdom": "United Kingdom",
+  "de": "Germany", "deutschland": "Germany", "fr": "France", "nl": "Netherlands", "holland": "Netherlands", "the netherlands": "Netherlands",
+  "viet nam": "Vietnam", "türkiye": "Turkey", "turkiye": "Turkey", "prc": "China", "people's republic of china": "China",
+};
+
 export function matchAllowed(v: unknown, list: readonly string[]): string | null {
-  const s = String(v).trim().toLowerCase();
-  return list.find((x) => x.toLowerCase() === s) ?? null;
+  const s = String(v).trim().toLowerCase().replace(/\s+/g, " ");
+  const exact = list.find((x) => x.toLowerCase() === s);
+  if (exact) return exact;
+  const alias = COUNTRY_ALIASES[s];
+  return alias && list.includes(alias) ? alias : null;
 }
 
 export function parseYesNo(v: unknown): boolean | null {
