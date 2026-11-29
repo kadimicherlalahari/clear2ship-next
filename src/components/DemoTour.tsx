@@ -68,7 +68,7 @@ export function DemoTour() {
     return (
       <section aria-labelledby="welcome-title" className="mb-5 rounded-[2rem] bg-slate-900 p-6 text-white shadow-md sm:p-8">
         <div className="flex items-start justify-between gap-4">
-          <p className="hand text-2xl text-sky-300">Welcome, reviewer!</p>
+          <p className="hand text-2xl text-sky-300">Welcome!</p>
           <button type="button" onClick={() => save({ ...st, hidden: true })} aria-label="Hide the tour" className="rounded-full p-1 text-slate-400 hover:bg-white/10 hover:text-white">
             <X aria-hidden className="h-5 w-5" />
           </button>
