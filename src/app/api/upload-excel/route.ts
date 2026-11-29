@@ -21,11 +21,19 @@ export const POST = handler(async (req) => {
 
   const results = [];
   for (const raw of parsed.bookings) {
-    const id = String(raw.id);
-    const [existing] = await q("SELECT status FROM shipments WHERE id = $1", [id]);
+    let id = String(raw.id);
+    let note: string | undefined;
+    let existing: { status?: string } | undefined = (await q("SELECT status FROM shipments WHERE id = $1", [id]))[0];
     if (existing && existing.status !== "Draft") {
-      results.push({ id, skipped: `Booking ${id} already exists and has been submitted (${existing.status}), so it wasn't changed.` });
-      continue;
+      // A submitted shipment is never changed by an upload, but the uploaded booking is still checked:
+      // it's saved under the next free id (BK-001 → BK-001-2) and the seller is told.
+      const taken = new Set((await q("SELECT id FROM shipments WHERE id LIKE $1", [`${id}-%`])).map((r) => r.id));
+      let n = 2;
+      while (taken.has(`${id}-${n}`)) n++;
+      note = `${id} is already a submitted shipment (${existing.status}), so this upload was saved as ${id}-${n}. The submitted one wasn't changed.`;
+      id = `${id}-${n}`;
+      raw.id = id;
+      existing = undefined;
     }
     if (existing) {
       await storeBooking(id, raw);
@@ -37,7 +45,7 @@ export const POST = handler(async (req) => {
     await recheck(id, actor);
     const check = runAllChecks((await getShipment(id))!);
     results.push({
-      id, overall: check.overall, headline: check.headline, issues: check.issues, notes: check.notes,
+      id, note, overall: check.overall, headline: check.headline, issues: check.issues, notes: check.notes,
       carrier: check.carrier, docIssues: check.docIssues, disclaimer: check.disclaimer,
     });
   }

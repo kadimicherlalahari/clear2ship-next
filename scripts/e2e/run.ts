@@ -333,8 +333,10 @@ async function partTemplate() {
   section("Part 1b · Judges' file with the template's own ids (BK-001…)");
   await test("Official template uploaded unchanged → BK-001 is checked, not skipped", async () => {
     const res = await upload(fs.readFileSync(TEMPLATE), path.basename(TEMPLATE));
-    const r = res.results.find((x: any) => x.id === "BK-001");
+    // On a database with the sample data, BK-001 is already submitted: the upload is saved as BK-001-n instead.
+    const r = res.results.find((x: any) => x.id === "BK-001" || /^BK-001-\d+$/.test(x.id));
     expect(r, `no BK-001 result: ${JSON.stringify(res).slice(0, 300)}`);
+    if (r.id !== "BK-001") expect(/already a submitted shipment/.test(r.note ?? ""), `saved as ${r.id} without saying why`);
     expect(!r.skipped, `BK-001 was SKIPPED, judges would see no checks: "${r.skipped}"`);
     // 05-11-2026 is the template's example date: R-10 once that date has passed.
     expect(["GREEN", "AMBER"].includes(r.overall), `overall ${r.overall}: ${r.headline}`);

@@ -21,10 +21,11 @@ const model = () => process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const models = () =>
   [...new Set([model(), ...(process.env.GEMINI_FALLBACK_MODELS ?? "gemini-3.1-flash-lite,gemini-3.5-flash").split(",").map((m) => m.trim()).filter(Boolean)])].slice(0, 3);
 
-async function generateJson<T>(contents: Parameters<GoogleGenAI["models"]["generateContent"]>[0]["contents"], schema: Schema, system: string): Promise<T> {
+async function generateJson<T>(contents: Parameters<GoogleGenAI["models"]["generateContent"]>[0]["contents"], schema: Schema, system: string, startAt = 0): Promise<T> {
   const start = Date.now();
   const tried: string[] = [];
-  let list = models();
+  const all = models();
+  let list = [...all.slice(startAt % all.length), ...all.slice(0, startAt % all.length)];
   // "High demand" refusals come back in a second or two, so a second round after a short pause is cheap.
   // A model that doesn't exist (404) or a stall (timeout) isn't tried again.
   for (let round = 1; round <= 2 && list.length; round++) {
@@ -130,16 +131,44 @@ ${NO_GUESS}
 - unknown_fields: names of fields the seller explicitly says they don't know or don't have (e.g. "I don't know the HS code" → ["hs_code"]). Otherwise [].
 - If the seller answers the app's question with bare values (e.g. "3, 90"), map them in the order the question asked for them.`;
   const contents = `APP'S LAST QUESTION: ${lastQuestion ?? "(none)"}\n\nSELLER MESSAGE:\n${message}`;
-  const raw = await generateJson<{
+  type Raw = {
     booking?: Record<string, { value: string | null; source: string | null }>;
     items?: Record<string, { value: string | null; source: string | null }>[];
     unknown_fields?: string[];
-  }>(contents, chatSchema, system);
+  };
+  // A single reading sometimes leaves out details the message clearly states (then the seller is asked again).
+  // So two models read it at the same time and their readings are combined: the first one wins where both
+  // found a value, the second fills what the first left out. Every value still has to quote the message.
+  const readings = await Promise.allSettled([0, 1].map((n) => generateJson<Raw>(contents, chatSchema, system, n)));
+  const ok = readings.filter((r): r is PromiseFulfilledResult<Raw> => r.status === "fulfilled").map((r) => r.value);
+  if (!ok.length) throw (readings[0] as PromiseRejectedResult).reason;
+  const raw = ok.reduce(mergeReadings);
   return {
     booking: guardFields(raw.booking ?? {}, message),
     items: (raw.items ?? []).map((it) => guardFields(it, message)).filter((it) => Object.keys(it).length > 0),
     unknown: (raw.unknown_fields ?? []).filter((f) => ([...CHAT_BOOKING_FIELDS, ...CHAT_ITEM_FIELDS] as readonly string[]).includes(f)),
   };
+}
+
+type Reading = { value: string | null; source: string | null };
+const has = (f?: Reading) => !!f && f.value !== null && f.value !== undefined && String(f.value).trim() !== "";
+const fillMissing = (a: Record<string, Reading> = {}, b: Record<string, Reading> = {}) => {
+  const out = { ...a };
+  for (const [k, f] of Object.entries(b)) if (!has(out[k]) && has(f)) out[k] = f;
+  return out;
+};
+/** Combine two readings of one message: `a` wins, `b` fills its gaps. Items are paired by SKU, else by position. */
+export function mergeReadings<R extends { booking?: Record<string, Reading>; items?: Record<string, Reading>[]; unknown_fields?: string[] }>(a: R, b: R): R {
+  const sku = (it: Record<string, Reading>) => (has(it.sku) ? String(it.sku.value).trim().toLowerCase() : null);
+  const items = (a.items ?? []).map((it) => ({ ...it }));
+  const used = new Set<number>();
+  (b.items ?? []).forEach((bi, n) => {
+    let i = sku(bi) ? items.findIndex((ai) => sku(ai) === sku(bi)) : -1;
+    if (i < 0 && !sku(bi) && n < items.length) i = n;
+    if (i < 0 && sku(bi)) i = items.findIndex((ai, k) => !sku(ai) && !used.has(k));
+    if (i >= 0) { items[i] = fillMissing(items[i], bi); used.add(i); } else items.push({ ...bi });
+  });
+  return { ...a, booking: fillMissing(a.booking, b.booking), items, unknown_fields: [...new Set([...(a.unknown_fields ?? []), ...(b.unknown_fields ?? [])])] };
 }
 
 // ---------------------------------------------------------------- documents → fields

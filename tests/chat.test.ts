@@ -1,7 +1,7 @@
 // T10 and the chat rules of section 3 (code side only; Gemini's reading is replaced by fixed field values).
 import { describe, expect, it } from "vitest";
 import { applyExtraction, fillFromAllowedWords, missingFields, type ChatState } from "../src/lib/chat";
-import type { ChatExtraction } from "../src/lib/gemini";
+import { mergeReadings, type ChatExtraction } from "../src/lib/gemini";
 import { checkBooking } from "../src/lib/rules/rules";
 import { diffBookings } from "../src/lib/shipments";
 import type { RawBooking } from "../src/lib/rules/types";
@@ -104,5 +104,26 @@ describe("short answers to the app's question", () => {
 
   it("doesn't pick when two choices are named", () => {
     expect(fillFromAllowedWords("Amsterdam or Rotterdam, not sure", q, raw, { booking: {}, items: [], unknown: [] }).booking.destination_city).toBeUndefined();
+  });
+});
+
+describe("two readings of one chat message are combined", () => {
+  type Reading = { value: string | null; source: string | null };
+  type R = { booking?: Record<string, Reading>; items?: Record<string, Reading>[]; unknown_fields?: string[] };
+  const f = (v: string): Reading => ({ value: v, source: v });
+
+  it("the second reading fills what the first left out; the first wins on conflicts", () => {
+    const a: R = { booking: { seller_name: f("Kettle & Co"), pallets: f("2") }, items: [{ sku: f("VAS-02"), quantity: f("240") }], unknown_fields: [] };
+    const b: R = { booking: { origin_city: f("London"), pallets: f("3"), seller_name: { value: null, source: null } },
+      items: [{ sku: f("vas-02"), hs_code: f("70139"), quantity: f("999") }], unknown_fields: ["hs_code"] };
+    const m = mergeReadings(a, b);
+    expect(m.booking).toEqual({ seller_name: f("Kettle & Co"), pallets: f("2"), origin_city: f("London") });
+    expect(m.items).toEqual([{ sku: f("VAS-02"), quantity: f("240"), hs_code: f("70139") }]);
+    expect(m.unknown_fields).toEqual(["hs_code"]);
+  });
+
+  it("items without a SKU pair by position; new SKUs are added", () => {
+    const m = mergeReadings<R>({ booking: {}, items: [{ quantity: f("10") }] }, { booking: {}, items: [{ unit_price: f("5") }, { sku: f("B-2") }] });
+    expect(m.items).toEqual([{ quantity: f("10"), unit_price: f("5") }, { sku: f("B-2") }]);
   });
 });

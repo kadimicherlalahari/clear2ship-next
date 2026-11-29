@@ -5,7 +5,7 @@ import { useState } from "react";
 import { CheckView, type CheckLike } from "./CheckView";
 import { api, Button, Card, ErrorNote, LevelBadge } from "./ui";
 
-type Result = { id: string; skipped?: string } & Partial<CheckLike>;
+type Result = { id: string; skipped?: string; note?: string } & Partial<CheckLike>;
 type Resp = { results: Result[]; warnings: string[]; errors: string[] };
 
 /** Excel upload of the Bookings and Items sheets (a sub-tab of New booking). */
@@ -72,6 +72,7 @@ export function ExcelUpload() {
                         {open === r.id ? "Hide details" : "Details"}
                       </Button>
                     </div>
+                    {r.note && <p className="mt-1 text-sm text-slate-600">{r.note}</p>}
                     {open === r.id && <div className="mt-2"><CheckView check={r as CheckLike} /></div>}
                   </>
                 )}
