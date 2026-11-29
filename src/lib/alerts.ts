@@ -3,13 +3,14 @@
 import { HttpError } from "./api";
 import { q, type Row } from "./db";
 import type { AlertAction } from "./email";
+import { visibleSql } from "./sandbox";
 import type { Actor } from "./shipments";
 import { answerProposedSlot, rebookCarrier, requestNewSlot } from "./workflow";
 
 export async function listAlerts(seller?: string) {
   const params: unknown[] = [];
-  let where = "";
-  if (seller) { params.push(seller); where = "WHERE a.seller_name = $1"; }
+  let where = `WHERE ${await visibleSql()}`;
+  if (seller) { params.push(seller); where += " AND a.seller_name = $1"; }
   return q(
     `SELECT a.*, s.status AS shipment_status, s.origin_city, s.destination_city
        FROM alerts a JOIN shipments s ON s.id = a.shipment_id ${where}
@@ -19,14 +20,14 @@ export async function listAlerts(seller?: string) {
 }
 
 export async function unreadCount() {
-  const [r] = await q("SELECT count(*)::int AS n FROM alerts WHERE read_at IS NULL");
+  const [r] = await q(`SELECT count(*)::int AS n FROM alerts a JOIN shipments s ON s.id = a.shipment_id WHERE ${await visibleSql()} AND a.read_at IS NULL`);
   return r?.n ?? 0;
 }
 
 export async function sellersWithContacts() {
   return q(
     `SELECT seller_name, max(seller_email) AS email, max(seller_telegram_chat_id) AS telegram, count(*)::int AS shipments
-       FROM shipments WHERE seller_name IS NOT NULL GROUP BY seller_name ORDER BY seller_name`,
+       FROM shipments s WHERE ${await visibleSql()} AND seller_name IS NOT NULL GROUP BY seller_name ORDER BY seller_name`,
   );
 }
 

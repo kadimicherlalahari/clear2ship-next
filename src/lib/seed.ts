@@ -1,4 +1,5 @@
-// Sample shipments covering every stage, for every role's dashboard. Dates are relative to today.
+// Sample shipments covering every stage, for every role's dashboard, plus delivered ones from the past
+// six weeks. Dates are relative to today.
 // Wipes and reloads only these IDs. Rules-clean numbers (quantities, values, cartons, weights) are
 // computed from the items, so the only problems are the ones each sample is meant to show.
 import { q } from "./db";
@@ -97,6 +98,27 @@ const SAMPLES: Sample[] = [
     items: [it("DMB-05", "Cast iron dumbbell, 5 kg", "950691", 4, 30, 15, 5, "China")], stage: "carrier_requested", submit: 0, pickup: 3 },
   { id: "BK-114", seller: "Oak & Ash", origin: "Leeds", city: "Paris", country: "France", type: "Business address", priority: "Fastest", carrier: "Carrier C",
     items: [it("STL-01", "Oak bar stool", "940161", 1, 12, 65, 6.5)], stage: "carrier_declined", submit: -1, pickup: 2 },
+
+  // Past shipments, delivered over the last six weeks (so the history and charts aren't all from today).
+  { id: "BK-080", seller: "Northfield Goods", origin: "Manchester", city: "Berlin", country: "Germany", type: "Warehouse", priority: "Cheapest", carrier: "Carrier A",
+    items: [it("MUG-01", "Ceramic coffee mug, 350 ml", "691200", 12, 60, 5, 0.5)], stage: "delivered", submit: -44, pickup: -42, slot: -39, slotTime: "09:00", decl: -37 },
+  { id: "BK-081", seller: "Loom & Thread", origin: "Leeds", city: "Paris", country: "France", type: "Business address", priority: "Balanced", carrier: "Carrier B",
+    items: [it("LIN-04", "Linen tablecloth, 150 x 250 cm", "630291", 20, 15, 18, 0.6, "India")], stage: "delivered", submit: -40, pickup: -38, decl: -35 },
+  { id: "BK-082", seller: "Harbour Home", origin: "London", city: "Amsterdam", country: "Netherlands", type: "Warehouse", priority: "Most reliable", carrier: "Carrier C",
+    items: [it("CDL-02", "Soy wax candle in glass jar, 200 g", "340600", 24, 20, 6, 0.35), it("TRY-05", "Mango wood serving tray", "441990", 10, 8, 14, 0.9, "India")],
+    stage: "delivered", submit: -36, pickup: -34, slot: -32, slotTime: "11:30", decl: -30 },
+  { id: "BK-083", seller: "Kettle & Co", origin: "London", city: "Frankfurt", country: "Germany", type: "Warehouse", priority: "Fastest", carrier: "Carrier C",
+    items: [it("CUP-12", "Porcelain teacup and saucer set", "691110", 12, 25, 9, 0.4, "China")], stage: "delivered", submit: -33, pickup: -31, slot: -29, slotTime: "08:30", decl: -27 },
+  { id: "BK-084", seller: "Alpine Outdoor", origin: "Birmingham", city: "Hamburg", country: "Germany", type: "Warehouse", priority: "Balanced", carrier: "Carrier B",
+    items: [it("FLC-03", "Polyester fleece jacket", "620193", 15, 20, 24, 0.55, "Vietnam")], stage: "delivered", submit: -29, pickup: -27, slot: -24, slotTime: "13:00", decl: -22 },
+  { id: "BK-085", seller: "Peak Fitness", origin: "Birmingham", city: "Rotterdam", country: "Netherlands", type: "Warehouse", priority: "Cheapest", carrier: "Carrier A",
+    items: [it("BND-02", "Latex resistance band set", "950691", 30, 20, 7, 0.25, "China")], stage: "delivered", submit: -26, pickup: -24, slot: -22, slotTime: "10:00", decl: -20 },
+  { id: "BK-086", seller: "Oak & Ash", origin: "Leeds", city: "Lyon", country: "France", type: "Business address", priority: "Most reliable", carrier: "Carrier C",
+    items: [it("SHF-01", "Oak wall shelf, 80 cm", "940360", 4, 15, 38, 3.2)], stage: "delivered", submit: -23, pickup: -21, decl: -19 },
+  { id: "BK-087", seller: "Brightside Toys", origin: "Leeds", city: "Berlin", country: "Germany", type: "Warehouse", priority: "Cheapest", carrier: "Carrier A",
+    items: [it("TRN-08", "Wooden toy train set", "950300", 8, 25, 16, 0.8)], stage: "delivered", submit: -20, pickup: -18, slot: -16, slotTime: "14:30", decl: -14 },
+  { id: "BK-088", seller: "Harbour Home", origin: "London", city: "Frankfurt", country: "Germany", type: "Warehouse", priority: "Balanced", carrier: "Carrier B",
+    items: [it("THR-03", "Cotton throw blanket, 130 x 170 cm", "630140", 10, 20, 22, 0.9, "India")], stage: "cleared", submit: -17, pickup: -15, slot: -13, slotTime: "09:30", decl: -11 },
 ];
 
 // Order of stages, to decide which steps have happened.
@@ -113,6 +135,25 @@ const reached = (s: Sample, st: Stage) => {
 };
 
 export const SAMPLE_IDS = SAMPLES.map((s) => s.id);
+
+/**
+ * Back to the curated demo: deletes every booking that isn't a sample (with `keepHours`, only visitor
+ * bookings untouched for that long), then reloads every sample shipment.
+ */
+export async function resetDemo(opts: { keepHours?: number } = {}) {
+  await q(
+    `DELETE FROM shipments WHERE id <> ALL($1)
+       AND (sandbox IS NULL OR updated_at < now() - make_interval(hours => $2))`,
+    [SAMPLE_IDS, opts.keepHours ?? 0],
+  );
+  return seedSamples();
+}
+
+/** The "Reset demo" button: removes this visitor's own bookings and puts the samples back. */
+export async function resetVisitor(sandbox: string | null) {
+  if (sandbox) await q("DELETE FROM shipments WHERE sandbox = $1", [sandbox]);
+  return seedSamples();
+}
 
 export async function seedSamples() {
   await q("DELETE FROM shipments WHERE id = ANY($1)", [SAMPLE_IDS]);
@@ -215,7 +256,14 @@ export async function seedSamples() {
   await q("UPDATE shipments SET created_at = now() - interval '31 hours' WHERE id = 'BK-002'");
 
   await q(`UPDATE shipments SET declined_carriers = '["Carrier C"]' WHERE id = 'BK-114'`);
+  const checkedAt = new Date().toISOString();
   for (const id of SAMPLE_IDS) await recheck(id, { role: "system" }, { email: false });
+  // The re-check runs now, but what it records happened right after each sample's last step:
+  // move it there, so nothing looks like it all happened today.
+  const lastStep = `(SELECT max(e2.created_at) + interval '2 minutes' FROM events e2 WHERE e2.shipment_id = t.shipment_id AND e2.created_at < $2)`;
+  for (const [table, col] of [["issues", "first_seen_at"], ["alerts", "created_at"], ["emails", "sent_at"], ["events", "created_at"]]) {
+    await q(`UPDATE ${table} t SET ${col} = ${lastStep} WHERE t.shipment_id = ANY($1) AND t.${col} >= $2 AND ${lastStep} IS NOT NULL`, [SAMPLE_IDS, checkedAt]);
+  }
   await q("UPDATE shipments SET updated_at = (SELECT max(created_at) FROM events e WHERE e.shipment_id = shipments.id) WHERE id = ANY($1)", [SAMPLE_IDS]);
 
   return q(

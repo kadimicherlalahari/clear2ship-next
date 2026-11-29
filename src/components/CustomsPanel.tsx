@@ -1,6 +1,7 @@
 "use client";
 import { Check, Paperclip } from "lucide-react";
 import { useState } from "react";
+import { sampleCustomsEmails } from "@/lib/sampleBooking";
 import { api, Button, Card, formatTime, InfoNote, postJson, ROLE_LABEL } from "./ui";
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -148,6 +149,15 @@ export function CustomsPanel({ shipment: s, messages, replies, role, busy, act }
           <label htmlFor="customs-email" className="block text-sm text-slate-600">Paste an email from customs or the forwarder. We&apos;ll suggest a status; a person confirms it.</label>
           <textarea id="customs-email" rows={5} value={text} onChange={(e) => setText(e.target.value)}
             className="w-full rounded-md border border-slate-300 px-2 py-1.5 font-mono text-xs" placeholder="Paste the whole email here…" />
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-slate-500">No email to hand? Use a sample:</span>
+            {sampleCustomsEmails(s.id).map((e) => (
+              <button key={e.label} type="button" onClick={() => setText(e.text)}
+                className="rounded-full bg-sky-50 px-2.5 py-0.5 font-medium text-sky-900 ring-1 ring-inset ring-sky-200 hover:bg-sky-100">
+                {e.label}
+              </button>
+            ))}
+          </div>
           <Button disabled={busy || text.trim().length < 10} onClick={() => act(async () => {
             await postJson(`/api/shipments/${s.id}/customs`, { text });
             setText("");

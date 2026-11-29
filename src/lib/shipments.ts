@@ -1,5 +1,6 @@
 // Shipment service: load, save, re-check, status and timeline. All decisions here are plain code.
 import { q, type Row } from "./db";
+import { currentSandbox, visibleSql } from "./sandbox";
 import { BOOKING_LABELS, ITEM_LABELS } from "./rules/constants";
 import { checkDocuments } from "./rules/docs";
 import { fmt } from "./rules/format";
@@ -168,7 +169,7 @@ export async function storeBooking(id: string, raw: RawBooking) {
 
 export async function createShipment(actor: Actor, raw: RawBooking = {}, sellerEmail: string | null = null) {
   const id = (typeof raw.id === "string" && raw.id.trim()) || (await nextShipmentId());
-  await q("INSERT INTO shipments (id, seller_email) VALUES ($1, $2)", [id, sellerEmail]);
+  await q("INSERT INTO shipments (id, seller_email, sandbox) VALUES ($1, $2, $3)", [id, sellerEmail, (await currentSandbox()) ?? null]);
   await storeBooking(id, { ...raw, id });
   await logEvent(id, actor, "Booking created");
   return id;
@@ -411,8 +412,8 @@ export async function recheck(id: string, actor: Actor = { role: "system" }, opt
 
 export async function listShipments(status?: string) {
   const params: unknown[] = [];
-  let where = "";
-  if (status) { params.push(status); where = "WHERE s.status = $1"; }
+  let where = `WHERE ${await visibleSql()}`;
+  if (status) { params.push(status); where += " AND s.status = $1"; }
   return q(
     `SELECT s.id, s.seller_name, s.origin_city, s.destination_city, s.destination_country, s.destination_type, s.status,
             s.pending_action, s.responsible_role, s.updated_at, s.last_check, s.submitted_at, s.declaration_ref, s.customs_reply_at,

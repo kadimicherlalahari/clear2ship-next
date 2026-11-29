@@ -58,7 +58,7 @@ function section(title: string) { part = title; console.log(`\n${c.b(title)}`); 
 
 // ---------------------------------------------------------------- HTTP
 
-const COOKIE = "c2s_role=seller; c2s_name=E2E%20test";
+const COOKIE = "c2s_role=seller; c2s_name=E2E%20test; c2s_sandbox=e2etestsandbox0000"; // its bookings stay out of reviewers' lists
 async function http(method: string, p: string, body?: unknown, timeoutMs = 60_000) {
   const init: RequestInit = { method, headers: { cookie: COOKIE }, redirect: "follow", signal: AbortSignal.timeout(timeoutMs) };
   if (body instanceof FormData) init.body = body;

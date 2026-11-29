@@ -39,7 +39,8 @@ export function ExcelUpload() {
       <div>
         <p className="text-sm text-slate-600">
           Upload the Clear2Ship template with the <b>Bookings</b> and <b>Items</b> sheets. Each booking is checked and saved as a draft.{" "}
-          <a href="/bookings_template.xlsx" className="font-semibold text-slate-900 decoration-sky-500 decoration-2 underline-offset-4 hover:underline focus-visible:underline">Download the template</a>
+          <a href="/bookings_template.xlsx" className="font-semibold text-slate-900 decoration-sky-500 decoration-2 underline-offset-4 hover:underline focus-visible:underline">Download the template</a> or{" "}
+          <a href="/api/sample-workbook" className="font-semibold text-slate-900 decoration-sky-500 decoration-2 underline-offset-4 hover:underline focus-visible:underline">a filled-in sample</a> (3 bookings: one passes, one has mistakes, one needs a check)
         </p>
       </div>
       <Card>

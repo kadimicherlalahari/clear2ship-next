@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   ALL_DESTINATION_CITIES, DESTINATIONS, DESTINATION_COUNTRIES, DESTINATION_TYPES, ITEM_ORIGINS, ORIGIN_CITIES, PRIORITIES,
 } from "@/lib/rules/constants";
+import { sampleBooking } from "@/lib/sampleBooking";
 import { Button, ErrorNote } from "./ui";
 
 type Values = Record<string, string>;
@@ -73,8 +74,10 @@ function Select({ value, onChange, options, placeholder = "Choose…" }: { value
 }
 
 /** Step-by-step booking form. Used for new bookings, edits, and when the chat can't read a message. */
-export function BookingForm({ initial, initialEmail = "", submitLabel, onSubmit, disabled }: {
+export function BookingForm({ initial, initialEmail = "", submitLabel, onSubmit, disabled, samples }: {
   initial: FormBooking; initialEmail?: string; submitLabel: string; disabled?: boolean;
+  /** Show "Fill sample data" buttons (new bookings only). */
+  samples?: boolean;
   onSubmit: (booking: FormBooking, email: string) => Promise<void>;
 }) {
   const [v, setV] = useState<FormBooking>(initial);
@@ -96,6 +99,14 @@ export function BookingForm({ initial, initialEmail = "", submitLabel, onSubmit,
       }}
     >
       <fieldset disabled={disabled || busy} className="space-y-5">
+        {samples && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-sky-300 bg-sky-50 px-3 py-2 text-sm">
+            <span className="font-medium text-slate-700">Just trying it out?</span>
+            <Button type="button" variant="secondary" onClick={() => { setV(sampleBooking("clean")); setErr(null); }}>Fill sample: passes every check</Button>
+            <Button type="button" variant="secondary" onClick={() => { setV(sampleBooking("problems")); setErr(null); }}>Fill sample: has 3 mistakes to fix</Button>
+            <span className="text-xs text-slate-500">Then press “{submitLabel}”. Nothing is really shipped.</span>
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="Seller name"><input className={input} value={v.seller_name} onChange={(e) => set("seller_name", e.target.value)} /></Field>
           <Field label="Email for alerts" hint="Problem alerts and customs updates go here."><input type="email" className={input} value={email} onChange={(e) => setEmail(e.target.value)} /></Field>

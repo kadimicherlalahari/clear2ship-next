@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { sampleChatMessages } from "@/lib/sampleBooking";
 import { BookingForm, toFormValues, type FormBooking } from "./BookingForm";
 import { CheckView, type CheckLike } from "./CheckView";
 import { api, Button, ErrorNote, postJson } from "./ui";
@@ -61,6 +62,18 @@ export function Chat({ shipmentId: initialId = null, initialMessages = [], onRep
         ))}
         {busy && <p className="text-sm text-slate-500">Reading your message…</p>}
       </div>
+
+      {!side && !shipmentId && messages.length === 1 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-slate-500">Try a sample:</span>
+          {sampleChatMessages().map((m) => (
+            <button key={m.label} type="button" onClick={() => setText(m.text)}
+              className="rounded-full bg-sky-50 px-3 py-1 font-medium text-sky-900 ring-1 ring-inset ring-sky-200 hover:bg-sky-100">
+              {m.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <label htmlFor="chat-input" className="sr-only">Message</label>

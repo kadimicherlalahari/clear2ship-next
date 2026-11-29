@@ -1,7 +1,9 @@
-import { currentActor, handler, requireRole } from "@/lib/api";
-import { seedSamples } from "@/lib/seed";
+import { handler } from "@/lib/api";
+import { currentSandbox } from "@/lib/sandbox";
+import { resetVisitor } from "@/lib/seed";
 
+/** "Reset demo": anyone can put the sample shipments back and remove their own test bookings. */
 export const POST = handler(async () => {
-  requireRole(await currentActor(), "admin");
-  return { shipments: await seedSamples() };
+  await resetVisitor((await currentSandbox()) ?? null);
+  return { ok: true };
 });
