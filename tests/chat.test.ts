@@ -82,6 +82,26 @@ describe("short answers to the app's question", () => {
     expect(fillFromAllowedWords("Rotterdam", q, saved, { booking: {}, items: [], unknown: [] }).booking.destination_city).toBeUndefined();
   });
 
+  it("keeps origin, country and pallets the seller wrote when Gemini drops them", () => {
+    const empty = { items: [] } as unknown as RawBooking;
+    const partial = { booking: { seller_name: { value: "Kettle & Co", source: "Kettle & Co" } }, items: [], unknown: [] };
+    const got = fillFromAllowedWords("Kettle & Co, shipping 2 pallets from London to Munich, Germany.", null, empty, partial).booking;
+    expect(got.origin_city?.value).toBe("London");
+    expect(got.destination_country?.value).toBe("Germany");
+    expect(got.pallets?.value).toBe("2");
+    expect(got.destination_city).toBeUndefined(); // Munich isn't an allowed city, so it's asked for
+    const paris = fillFromAllowedWords("3 pallets from Leeds to Paris", null, empty, { booking: {}, items: [], unknown: [] }).booking;
+    expect(paris.destination_city?.value).toBe("Paris");
+  });
+
+  it("never overrides a saved value or what Gemini read (mid-chat changes stay Gemini's)", () => {
+    const saved = { origin_city: "Leeds", pallets: 3, items: [] } as unknown as RawBooking;
+    const gem = { booking: { pallets: { value: "4", source: "4 pallets" } }, items: [], unknown: [] };
+    const got = fillFromAllowedWords("Actually ship 4 pallets from London", null, saved, gem).booking;
+    expect(got.pallets?.value).toBe("4");
+    expect(got.origin_city).toBeUndefined();
+  });
+
   it("doesn't pick when two choices are named", () => {
     expect(fillFromAllowedWords("Amsterdam or Rotterdam, not sure", q, raw, { booking: {}, items: [], unknown: [] }).booking.destination_city).toBeUndefined();
   });

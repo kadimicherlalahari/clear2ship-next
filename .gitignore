@@ -45,3 +45,5 @@ next-env.d.ts
 
 # Impeccable review screenshots (local only; one is a third-party reference)
 .impeccable/review/
+
+temp/

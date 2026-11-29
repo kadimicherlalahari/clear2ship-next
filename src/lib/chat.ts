@@ -90,6 +90,22 @@ export function fillFromAllowedWords(message: string, lastQuestion: string | nul
   add("destination_type", "warehouse or a business address", type && (type === "warehouse" ? "Warehouse" : "Business address"));
   const priority = one(["cheapest", "fastest", "most reliable", "balanced"]);
   add("seller_priority", "what matters most", priority && priority[0].toUpperCase() + priority.slice(1));
+
+  // Gemini sometimes returns only part of what a message says. These clear patterns are read from the seller's own
+  // words whether or not they were just asked, so "from London ... 2 pallets" is never asked again.
+  // Same guard as above: only fills a field Gemini left empty and the booking doesn't have yet.
+  const fill = (field: string, value: string | null) => {
+    if (value && !booking[field] && blank(raw[field])) booking[field] = { value, source: value };
+  };
+  const after = (word: string, options: readonly string[]) => {
+    const found = options.filter((o) => new RegExp(`\\b${word}\\s+${o}([^a-z]|$)`, "i").test(message));
+    return found.length === 1 ? found[0] : null;
+  };
+  fill("origin_city", after("from", ORIGIN_CITIES));
+  fill("destination_city", after("(?:to|in)", ALL_DESTINATION_CITIES));
+  fill("destination_country", one(DESTINATION_COUNTRIES));
+  const pallets = [...message.matchAll(/\b(\d+)\s*pallets?\b/gi)];
+  fill("pallets", pallets.length === 1 ? pallets[0][1] : null);
   return { ...ex, booking };
 }
 
@@ -264,7 +280,10 @@ export async function handleChatMessage(shipmentId: string | null, message: stri
       shipment: s0.id, status: s0.status, next_step: s0.pending_action, responsible: s0.responsible_role,
       booking: summaryText(oldRaw),
       open_problems: check.allIssues.map((i) => `${i.code} ${i.kind}: ${i.message} Fix: ${i.fix}`),
-      chosen_carrier: s0.selected_carrier,
+      chosen_carrier: s0.selected_carrier ?? "not chosen yet",
+      recommended_carrier: check.carrier?.pick
+        ? `${check.carrier.pick.name} (${check.carrier.pick.service}), £${check.carrier.pick.price}, ${check.carrier.pick.transitDays} days transit, ${check.carrier.pick.onTimePct}% on time. Why: ${check.carrier.reason}`
+        : `none can take this load: ${check.carrier?.reason ?? "booking details incomplete"}`,
       carrier_options: rankedCarriers(check).map((c) => `${c.name} £${c.price}, ${c.transitDays} days, ${c.onTimePct}%`),
       submitted: !!s0.submitted_at,
       collection_requested_by_seller: s0.collection_date ? `${d(s0.collection_date)}, ${s0.collection_window}` : null,
