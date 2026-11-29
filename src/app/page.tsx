@@ -4,10 +4,11 @@ import { ArrowLeft, ArrowRight, Upload } from "lucide-react";
 import { AdminTools } from "@/components/AdminTools";
 import { SellerScene } from "@/components/illustrations/scenes";
 import { RoleHero } from "@/components/RoleHero";
+import { AdminDashboard } from "@/components/dashboards/AdminDashboard";
 import { CarrierDashboard } from "@/components/dashboards/CarrierDashboard";
 import { ForwarderDashboard } from "@/components/dashboards/ForwarderDashboard";
 import { WarehouseDashboard } from "@/components/dashboards/WarehouseDashboard";
-import { carrierDashboard, forwarderDashboard, sellerTasks, warehouseDashboard } from "@/lib/dashboards";
+import { adminOverview, carrierDashboard, forwarderDashboard, sellerTasks, warehouseDashboard } from "@/lib/dashboards";
 import { StatusBadge } from "@/components/ui";
 import { listShipments, STATUSES } from "@/lib/shipments";
 
@@ -19,12 +20,17 @@ function when(d: Date | string) {
   return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" }).format(new Date(d));
 }
 
-/** Each role gets its own home: warehouse deliveries, forwarder customs, carrier collections; seller and admin see all shipments. */
+/** Each role gets its own home: warehouse deliveries, forwarder customs, carrier collections, admin overview; seller sees their shipments. */
 export default async function Home({ searchParams }: { searchParams: Promise<{ status?: string; view?: string }> }) {
   const role = (await cookies()).get("c2s_role")?.value ?? "seller";
   if (role === "warehouse") return <WarehouseDashboard data={JSON.parse(JSON.stringify(await warehouseDashboard()))} />;
   if (role === "forwarder") return <ForwarderDashboard data={JSON.parse(JSON.stringify(await forwarderDashboard()))} />;
   if (role === "carrier") return <CarrierDashboard data={JSON.parse(JSON.stringify(await carrierDashboard()))} />;
+  // Admin lands on the bird's-eye overview; a status filter or ?view=all opens the full shipment list.
+  if (role === "admin") {
+    const p = await searchParams;
+    if (!p.status && !p.view) return <AdminDashboard data={JSON.parse(JSON.stringify(await adminOverview()))} />;
+  }
   return <SellerDashboard searchParams={searchParams} />;
 }
 
