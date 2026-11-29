@@ -51,7 +51,7 @@ export default function NewBooking() {
       {tab === "chat" && <Chat />}
       {tab === "form" && (
         <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <BookingForm initial={toFormValues(null)} submitLabel="Create booking and check" onSubmit={async (booking, email) => {
+          <BookingForm samples initial={toFormValues(null)} submitLabel="Create booking and check" onSubmit={async (booking, email) => {
             const r = await postJson<{ id: string }>("/api/shipments", { booking, seller_email: email });
             router.push(`/shipments/${r.id}`);
           }} />

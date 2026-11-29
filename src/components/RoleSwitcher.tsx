@@ -19,6 +19,12 @@ const setCookie = (name: string, value: string) => {
   document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`;
 };
 
+/** Switch role from anywhere (e.g. the reviewer tour). The caller navigates / refreshes. */
+export function switchRole(role: string) {
+  setCookie("c2s_role", role);
+  window.dispatchEvent(new Event("c2s-role"));
+}
+
 /** Current role (from the switcher cookie). Re-renders when the role changes. */
 export function useRole() {
   const [role, setRole] = useState<string>("seller");
@@ -38,8 +44,11 @@ export function RoleSwitcher() {
   const [role, setRole] = useState("seller");
   const [name, setName] = useState("");
   useEffect(() => {
-    setRole(readCookie("c2s_role") || "seller");
+    const update = () => setRole(readCookie("c2s_role") || "seller");
+    update();
     setName(readCookie("c2s_name"));
+    window.addEventListener("c2s-role", update);
+    return () => window.removeEventListener("c2s-role", update);
   }, []);
 
   return (

@@ -1,3 +1,4 @@
+import { visibleSql } from "@/lib/sandbox";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -14,7 +15,7 @@ export default async function Outbox() {
   // The email log (every email, incl. to carriers, warehouses and forwarders) is for admins. Sellers use Alerts.
   if (role === "seller") redirect("/alerts");
   if (role !== "admin") redirect("/");
-  const emails = await q("SELECT * FROM emails ORDER BY sent_at DESC LIMIT 200");
+  const emails = await q(`SELECT e.* FROM emails e JOIN shipments s ON s.id = e.shipment_id WHERE ${await visibleSql()} ORDER BY e.sent_at DESC LIMIT 200`);
   const connected = !!process.env.RESEND_API_KEY;
   return (
     <div className="space-y-4">

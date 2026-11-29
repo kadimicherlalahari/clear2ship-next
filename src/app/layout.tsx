@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Archivo, Caveat } from "next/font/google";
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { DemoTour } from "@/components/DemoTour";
 import { HeaderShell } from "@/components/HeaderShell";
 import { NavLinks } from "@/components/NavLinks";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
@@ -37,7 +38,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <RoleSwitcher />
           </HeaderShell>
         </header>
-        <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8"><DemoTour />{children}</main>
         <footer className="mx-auto max-w-6xl px-4 pb-10">
           <div className="flex flex-wrap items-start justify-between gap-4 border-t border-slate-200 pt-6 text-xs text-slate-500">
             <p className="text-base font-extrabold text-slate-900 [font-stretch:115%]">clear2ship<span className="text-sky-500">.</span></p>

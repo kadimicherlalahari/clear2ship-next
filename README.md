@@ -62,13 +62,20 @@ Each shipment page starts with a compact pipeline (Draft → Collection & slot �
 
 The app still never submits to customs or says a shipment is "compliant".
 
+## Demo mode (the live link)
+
+- **Reviewer tour:** the seller home opens with a welcome card and a 6-step tour that switches role and page for you (Seller → Carrier → Warehouse → Forwarder → Seller alerts → Admin).
+- **Samples everywhere:** *Fill sample* buttons on the form, sample messages in chat, a filled-in Excel file (`/api/sample-workbook`), and sample customs emails on declared shipments.
+- **Private sandboxes:** each browser gets a `c2s_sandbox` cookie. Bookings it creates are listed only for that browser; the curated sample shipments are shared.
+- **Resets:** *Reset the demo* puts the samples back and removes your own bookings. A nightly cron (`/api/cron/reset-demo`, 03:00) does the same for everyone, removing visitor bookings untouched for 24 hours. `npx tsx scripts/reset-demo.ts --yes` wipes every non-sample booking (it uses `DATABASE_URL`, so it cleans Neon when that's set).
+
 ## Tests
 
 ```bash
 npm test                                  # T1–T10 + other rule/chat tests (vitest)
 npx tsx scripts/make-test-workbook.ts     # builds fixtures/test_cases.xlsx (T1–T9 + input errors) to try Upload Excel
 npx tsx scripts/remind-at.ts 20           # runs the reminder check as if 20 hours from now
-npm run db:seed                           # 17 sample shipments, one for every stage (dev server stopped), or Admin → Reset sample data
+npm run db:seed                           # 26 sample shipments: one for every stage + six weeks of history (dev server stopped)
 ```
 
 ## Choices made where the rules were silent

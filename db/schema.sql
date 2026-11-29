@@ -234,3 +234,9 @@ ALTER TABLE emails ADD CONSTRAINT emails_kind_check CHECK (kind IN (
   'appointment_request', 'appointment_confirmed', 'appointment_declined', 'appointment_proposed',
   'customs_reply', 'resubmitted', 'goods_result', 'goods_rejected'
 ));
+
+-- ---------------------------------------------------------------- v5: demo sandboxes
+
+-- Which visitor created the shipment (cookie id). NULL = a shared sample shipment.
+ALTER TABLE shipments ADD COLUMN IF NOT EXISTS sandbox TEXT;
+CREATE INDEX IF NOT EXISTS shipments_sandbox_idx ON shipments(sandbox);
