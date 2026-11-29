@@ -18,7 +18,7 @@ export function expectedArrival(s: Row): string | null {
 const SHIPMENT_COLS = `s.id, s.seller_name, s.seller_email, s.origin_city, s.destination_city, s.destination_country, s.destination_type,
   s.status, s.pending_action, s.responsible_role, s.updated_at, s.submitted_at, s.ready_date, s.pallets, s.cartons, s.gross_weight_kg,
   s.declared_value, s.selected_carrier, s.collection_date, s.collection_window, s.carrier_status, s.carrier_ref, s.carrier_pickup_date,
-  s.carrier_pickup_time, s.carrier_note, s.appointment_status, s.appointment_date, s.appointment_time, s.appointment_ref, s.appointment_note,
+  s.carrier_pickup_time, s.carrier_note, s.carrier_confirmed_at, s.appointment_status, s.appointment_date, s.appointment_time, s.appointment_ref, s.appointment_note,
   s.appointment_confirmed_at, s.warehouse_result, s.warehouse_note, s.goods_received_at, s.declaration_ref, s.declaration_date,
   s.customs_status, s.customs_reason, s.customs_next_steps, s.customs_responsible, s.customs_reply_at, s.appointment_booked,
   (SELECT string_agg(i.sku || ' × ' || i.quantity, ', ' ORDER BY i.position) FROM items i WHERE i.shipment_id = s.id) AS goods,
@@ -112,4 +112,60 @@ export async function sellerTasks() {
       ORDER BY (SELECT count(*) FROM issues x WHERE x.shipment_id = s.id AND x.status = 'open' AND x.severity = 'RED') DESC, waiting_since`,
   );
   return rows;
+}
+
+/**
+ * Admin bird's-eye view: everything across every role, as live counts. Read-only.
+ * Nothing here is estimated: every number is counted from the tables.
+ */
+export async function adminOverview() {
+  const [statuses, owners, issues, totals, activity, carriers, customs, lanes, alerts, channels, emails, stuck, recent] = await Promise.all([
+    q(`SELECT status, count(*)::int AS n FROM shipments GROUP BY status`),
+    q(`SELECT COALESCE(responsible_role, 'nobody') AS role, count(*)::int AS n FROM shipments
+        WHERE status NOT IN ('Delivered', 'Draft') GROUP BY 1`),
+    q(`SELECT code, severity, count(*)::int AS n, count(DISTINCT shipment_id)::int AS shipments,
+              min(message) AS example
+         FROM issues WHERE status = 'open'
+          AND shipment_id IN (SELECT id FROM shipments WHERE status NOT IN ('Draft', 'Delivered'))
+        GROUP BY code, severity`),
+    q(`SELECT count(*)::int AS all,
+              count(*) FILTER (WHERE status NOT IN ('Draft', 'Delivered'))::int AS in_flight,
+              count(*) FILTER (WHERE status = 'Delivered')::int AS delivered,
+              count(*) FILTER (WHERE status = 'Draft')::int AS drafts,
+              COALESCE(sum(pallets) FILTER (WHERE status NOT IN ('Draft', 'Delivered')), 0)::int AS pallets,
+              COALESCE(sum(gross_weight_kg) FILTER (WHERE status NOT IN ('Draft', 'Delivered')), 0)::float AS kg,
+              COALESCE(sum(declared_value) FILTER (WHERE status NOT IN ('Draft', 'Delivered')), 0)::float AS value,
+              count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS new_7d,
+              count(*) FILTER (WHERE status NOT IN ('Delivered', 'Cleared', 'Draft') AND updated_at < now() - interval '24 hours')::int AS stuck,
+              (SELECT count(DISTINCT x.shipment_id)::int FROM issues x JOIN shipments y ON y.id = x.shipment_id
+                WHERE x.status = 'open' AND x.severity = 'RED' AND y.status NOT IN ('Draft', 'Delivered')) AS with_red
+         FROM shipments`),
+    q(`SELECT to_char(date_trunc('day', created_at AT TIME ZONE 'Europe/London'), 'YYYY-MM-DD') AS day,
+              CASE WHEN actor_role IN ('seller', 'warehouse', 'forwarder', 'carrier') THEN actor_role ELSE 'system' END AS role,
+              count(*)::int AS n
+         FROM events WHERE created_at > now() - interval '14 days' GROUP BY 1, 2`),
+    q(`SELECT selected_carrier AS carrier, carrier_status AS status, count(*)::int AS n
+         FROM shipments WHERE selected_carrier IS NOT NULL AND carrier_status IS NOT NULL GROUP BY 1, 2`),
+    q(`SELECT customs_status AS status, count(*)::int AS n FROM shipments WHERE customs_status IS NOT NULL GROUP BY 1`),
+    q(`SELECT COALESCE(origin_city, '?') AS origin, COALESCE(destination_country, '?') AS country,
+              count(*)::int AS n, COALESCE(sum(pallets), 0)::int AS pallets
+         FROM shipments WHERE status <> 'Draft' GROUP BY 1, 2 ORDER BY n DESC, pallets DESC`),
+    q(`SELECT severity, count(*)::int AS n,
+              count(*) FILTER (WHERE actions IS NOT NULL)::int AS actionable
+         FROM alerts WHERE resolved_at IS NULL GROUP BY 1`),
+    q(`SELECT ch.key AS channel, ch.value->>'status' AS status, count(*)::int AS n
+         FROM alerts a, jsonb_each(COALESCE(a.channels, '{}'::jsonb)) ch
+        WHERE a.created_at > now() - interval '30 days' GROUP BY 1, 2`),
+    q(`SELECT count(*)::int AS n, count(*) FILTER (WHERE error IS NOT NULL)::int AS failed,
+              count(*) FILTER (WHERE sent_at > now() - interval '24 hours')::int AS today
+         FROM emails`),
+    q(`SELECT s.id, s.seller_name, s.status, s.pending_action, s.responsible_role, s.updated_at,
+              (SELECT count(*)::int FROM issues x WHERE x.shipment_id = s.id AND x.status = 'open' AND x.severity = 'RED') AS reds
+         FROM shipments s
+        WHERE s.status NOT IN ('Delivered', 'Cleared', 'Draft') AND s.updated_at < now() - interval '24 hours'
+        ORDER BY s.updated_at LIMIT 6`),
+    q(`SELECT e.shipment_id, e.actor_role, e.actor_name, e.action, e.created_at
+         FROM events e ORDER BY e.created_at DESC LIMIT 8`),
+  ]);
+  return { statuses, owners, issues, totals: totals[0], activity, carriers, customs, lanes, alerts, channels, emails: emails[0], stuck, recent };
 }

@@ -1,10 +1,14 @@
 "use client";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { CustomsScene } from "../illustrations/scenes";
 import { RoleHero } from "../RoleHero";
 import { Button, postJson, StatusBadge } from "../ui";
-import { dayName, daysSince, dmy, Empty, inputCls, kg, RowMessage, ShipmentLink, Stage, Tabs, useRowAction, type Row } from "./common";
+import {
+  dayName, daysSince, dmy, Empty, FlowStrip, inputCls, kg, RoleChain, RowMessage, ShipmentLink, Stage, Tabs, TodoItem, TodoList, useRowAction, WaitingOn,
+  waitedFor, type Row, type Urgency,
+} from "./common";
 
 type Data = { ready: Row[]; awaiting: Row[]; exceptions: Row[]; done: Row[]; coming: Row[]; toConfirm: Row[] };
 type RunProps = { run: ReturnType<typeof useRowAction>["run"]; busy: string | null; msg: ReturnType<typeof useRowAction>["msg"] };
@@ -43,6 +47,12 @@ export function ForwarderDashboard({ data }: { data: Data }) {
   const replied = data.exceptions.filter((s) => s.customs_reply_at);
   const declare = (id: string) => (ref: string, date: string) => postJson(`/api/shipments/${id}/declaration`, { ref, date });
   const resubmit = (id: string) => (ref: string, date: string) => postJson(`/api/shipments/${id}/actions`, { action: "resubmit", ref, date });
+  const ageUrgency = (since: unknown): Urgency => { const h = waitedFor(since).hours; return h >= 48 ? "late" : h >= 24 ? "soon" : "normal"; };
+  const slow = data.awaiting.filter((s) => daysSince(s.declaration_date) > 3);
+  const cleared = data.done.filter((s) => s.status === "Cleared");
+  const holdsWaiting = data.exceptions.filter((s) => !s.customs_reply_at);
+  const todoCount = data.toConfirm.length + replied.length + data.ready.length + slow.length + cleared.length;
+  const link = "inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800";
 
   return (
     <div className="space-y-5">
@@ -54,15 +64,75 @@ export function ForwarderDashboard({ data }: { data: Data }) {
         noteAt="top-right"
         scene={<CustomsScene className="h-auto w-full" />}
         stats={[
-          { label: "Ready to declare", value: data.ready.length, tone: "orange" },
+          { label: "On your to-do", value: todoCount, tone: "orange", href: "#todo" },
+          { label: "Ready to declare", value: data.ready.length },
           { label: "With customs", value: data.awaiting.length },
-          { label: "On hold / rejected", value: data.exceptions.length, tone: "red" },
-          { label: "Seller replied", value: replied.length },
-          { label: "Emails to confirm", value: data.toConfirm.length },
+          { label: "On hold / rejected", value: data.exceptions.length, tone: data.exceptions.length ? "red" : undefined },
         ]}
       />
 
-      <Tabs initial={data.exceptions.length && !data.ready.length ? "exceptions" : "ready"} tabs={[
+      <RoleChain role="forwarder" />
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <TodoList count={todoCount} sub="Customs emails to confirm, resubmissions, declarations to record, slow declarations to chase, deliveries to mark." empty="Nothing to declare, confirm or chase right now.">
+          {data.toConfirm.map((m) => (
+            <TodoItem key={`m-${m.id}`} s={{ id: m.shipment_id, seller_name: m.seller_name }} urgency={ageUrgency(m.created_at) === "late" ? "late" : "today"} waited={m.created_at} waitedLabel="since pasted"
+              title="Confirm what customs said"
+              facts={<>suggested: <b>{m.suggested_status ?? "unclear"}</b></>}
+              why={m.suggested_reason ? <q className="italic text-slate-600">{m.suggested_reason}</q> : "No reason found in the email."}>
+              <Link href={`/shipments/${m.shipment_id}#customs`} className={link}>Check and confirm <ArrowRight aria-hidden className="h-4 w-4" /></Link>
+            </TodoItem>
+          ))}
+          {replied.map((s) => (
+            <TodoItem key={`x-${s.id}`} s={s} urgency={ageUrgency(s.customs_reply_at) === "normal" ? "today" : ageUrgency(s.customs_reply_at)} waited={s.customs_reply_at} waitedLabel="since the seller replied"
+              title={`Resubmit to customs (${s.status.toLowerCase()})`}
+              facts={<>declaration {s.declaration_ref}</>}
+              why={<><b>Customs asked:</b> {s.customs_next_steps ?? s.customs_reason}<br /><b>Seller sent:</b> {s.last_reply}</>}>
+              <RefDate s={s} label="Record resubmission" action={resubmit(s.id)} done="Resubmission recorded. The seller has been told." {...r} />
+            </TodoItem>
+          ))}
+          {data.ready.map((s) => (
+            <TodoItem key={`d-${s.id}`} s={s} urgency={ageUrgency(s.updated_at)} waited={s.updated_at} waitedLabel="ready for"
+              title="Declare to customs"
+              facts={<>{s.origin_city} → {s.destination_city}, {s.destination_country} · {money(s.declared_value)}</>}
+              why={<span className="text-slate-500">{s.goods} · {s.cartons} cartons · {kg(s.gross_weight_kg)}. Goods accepted at the warehouse.</span>}>
+              <RefDate s={s} label="Declaration submitted" action={declare(s.id)} done="Declaration recorded." {...r} />
+            </TodoItem>
+          ))}
+          {slow.map((s) => (
+            <TodoItem key={`c-${s.id}`} s={s} urgency="soon" waited={s.declaration_date} waitedLabel="with customs"
+              title="Chase customs: no answer yet"
+              facts={<>declaration {s.declaration_ref} on {dmy(s.declaration_date)}</>}>
+              <Link href={`/shipments/${s.id}#customs`} className={link}>Paste their reply <ArrowRight aria-hidden className="h-4 w-4" /></Link>
+            </TodoItem>
+          ))}
+          {cleared.map((s) => (
+            <TodoItem key={`v-${s.id}`} s={s} urgency="normal" title="Mark as delivered once it arrives" facts={<>cleared · {s.destination_city}, {s.destination_country}</>}>
+              <div className="flex items-center gap-2">
+                <Button disabled={r.busy === s.id} onClick={() => r.run(s.id, () => postJson(`/api/shipments/${s.id}/delivered`, {}), "Marked as delivered.")}>Mark delivered</Button>
+                <RowMessage id={s.id} msg={r.msg} />
+              </div>
+            </TodoItem>
+          ))}
+        </TodoList>
+        <div className="space-y-5">
+          <FlowStrip title="Customs lane" sub="Every shipment on its way through customs." steps={[
+            { label: "Coming to you", n: data.coming.length },
+            { label: "Ready to declare", n: data.ready.length, mine: true },
+            { label: "With customs", n: data.awaiting.length },
+            { label: "On hold / rejected", n: data.exceptions.length, tone: "red" },
+            { label: "Cleared", n: cleared.length, tone: "green" },
+            { label: "Delivered", n: data.done.length - cleared.length },
+          ]} />
+          <WaitingOn groups={[
+            { who: "Customs", what: "deciding", items: data.awaiting.map((s) => ({ s, text: `${s.declaration_ref}, declared ${dmy(s.declaration_date)}`, since: s.declaration_date })) },
+            { who: "Seller", what: "to answer customs", items: holdsWaiting.map((s) => ({ s, text: s.customs_next_steps ?? s.customs_reason ?? s.status, since: s.hold_since ?? s.updated_at })) },
+          ]} />
+        </div>
+      </div>
+
+      <h2 className="pt-2 text-xl font-extrabold tracking-tight [font-stretch:115%]">Every customs shipment</h2>
+      <Tabs initial="customs" tabs={[
         {
           id: "ready", label: "Ready to declare", count: data.ready.length,
           content: data.ready.length ? (

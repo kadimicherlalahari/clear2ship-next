@@ -144,3 +144,22 @@ function ClipboardCheck({ x, y }: { x: number; y: number }) {
     </g>
   );
 }
+
+/** Admin: the whole chain in one picture — the seller's depot, the road, the warehouse paperwork and the border. */
+export function AdminScene({ className }: { className?: string }) {
+  return (
+    <IsoSvg viewBox="-235 -170 480 310" label="The whole route: a depot, a van on the road, a checked clipboard and a border barrier" className={className}>
+      <Ground cx={0} cy={50} rx={220} ry={64} />
+      <PrismShape p={road(-150, 40, 360, 40)} />
+      <IsoGroup prisms={depot(-150, -95, 95, 70, 62)} />
+      <DepotLogo x={-150} y={-95} w={95} d={70} h={62} />
+      <IsoGroup prisms={[...pallet(-40, -40), box(-37, -37, 7, 14), box(-21, -37, 7, 14), box(-29, -30, 19, 14)]} />
+      <DrivingVan x={10} y={48} />
+      <Barrier x={150} y={34} />
+      <ClipboardCheck x={60} y={-70} />
+      <Signpost x={200} y={-40} />
+      <Tree x={-190} y={0} r={11} />
+      <Tree x={110} y={130} r={10} />
+    </IsoSvg>
+  );
+}

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 /** Sellers (and admin) work across many pages; the other roles each have one dashboard with tabs. */
 const NAV: Record<string, { href: string; label: string }[]> = {
@@ -10,7 +10,8 @@ const NAV: Record<string, { href: string; label: string }[]> = {
     { href: "/alerts", label: "Alerts" },
   ],
   admin: [
-    { href: "/", label: "Shipments" },
+    { href: "/", label: "Overview" },
+    { href: "/?view=all", label: "Shipments" },
     { href: "/new", label: "New booking" },
     { href: "/alerts", label: "Alerts" },
     { href: "/outbox", label: "Email log" },
@@ -25,11 +26,16 @@ export const isSellerRole = (role: string) => role === "seller" || role === "adm
 
 export function NavLinks({ role, unread = 0 }: { role: string; unread?: number }) {
   const path = usePathname();
+  const params = useSearchParams();
   const links = NAV[role] ?? NAV.seller;
   return (
     <nav className="flex flex-wrap gap-0.5 text-sm">
       {links.map((n) => {
-        const active = n.href === "/" ? path === "/" : path.startsWith(n.href);
+        // Admin's "/" is the overview; any list view of "/" (?view=…, ?status=…) belongs to "Shipments".
+        const listView = path === "/" && (params.has("view") || params.has("status"));
+        const active = n.href === "/?view=all" ? listView
+          : n.href === "/" ? path === "/" && !(role === "admin" && listView)
+          : path.startsWith(n.href);
         return (
           <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined}
             className={`inline-flex items-center rounded-full px-3.5 py-1.5 font-medium transition ${active ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
